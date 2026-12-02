@@ -1,9 +1,9 @@
-# Shogo-JDFpsFix
+# Shogo-JDFix
 
 [![Support me on Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/JDReach)
 
 **Shogo: Mobile Armor Division (1998) on Windows 11, playing like a modern game.**
-Unlocked FPS with the game logic still running in real time, raw mouse input with no lag, correct Hor+ widescreen, and working music. One double-click installs it on the Steam/GOG version.
+Unlocked FPS with the game logic still running in real time, raw mouse input with no lag, correct Hor+ widescreen, fairer enemy aim, and working music. One double-click installs it on the Steam/GOG version.
 
 ---
 
@@ -17,6 +17,7 @@ Unlocked FPS with the game logic still running in real time, raw mouse input wit
 | Fast flicks turn less than slow moves with 1000 Hz+ mice (input buffer overflow) | input buffer 64 → 1024 events, emptied every frame |
 | "Slow-slow-jump" camera when the mouse rate (e.g. 125 Hz) and FPS don't line up | movement spread evenly over the frames (~12 ms), no counts lost |
 | Widescreen is cropped and stretched (Vert-) | **Hor+**: same vertical view as the original 4:3, more view at the sides, correct proportions |
+| Enemies shoot you the instant you step out from a corner, and track you perfectly while you move | **enemy aim fix** (game code in `SHOGO.REZ`): a short reaction time before an enemy's first shot, and aim that trails a moving player slightly. Tunable per difficulty |
 | No music on modern Windows | `AM18.dll` points to `dsound.dll` instead of the missing `dslite.dll` |
 | ~40 ms input lag when FPS exceed the refresh rate (the driver queues frames) | installer detects your monitor and suggests a cap 3 FPS below its refresh rate (e.g. 97 on 100 Hz) |
 
@@ -38,6 +39,22 @@ Install.bat -Fps 240 -VSync 0 -Silent
 Install.bat -Fps 0                       no FPS limit
 Install.bat -GameDir "D:\Games\Shogo"
 ```
+
+## Enemy aim settings
+
+In the original game, on the normal difficulty and above, enemies hit you the very moment they see you and never miss a moving target. The fix gives them two human limits, set separately for each difficulty:
+
+- **Lag**: enemies aim where you were this many seconds ago. It only matters while you move: higher = more of their shots land behind you.
+- **Reaction**: pause before an enemy's first shot after it spots you. Enemies that are already shooting keep their normal rhythm.
+
+| Difficulty (Easy / Normal / Hard / Very Hard) | Lag | Reaction |
+|---|---|---|
+| Easy | 0.15 s | 0.50 s |
+| Normal | 0.10 s | 0.40 s |
+| Hard | 0.05 s | 0.25 s |
+| Very Hard | 0 (original) | 0 (original) |
+
+To change them, close the game and double-click **`Aim Settings.bat`**: Notepad opens `ShogoFix_Aim.ini` (in the game folder); change the values (0 to 3 seconds), save and close Notepad, and they are applied. 0 means the original game behaviour.
 
 ## Uninstall
 
@@ -64,7 +81,7 @@ If this fix brought the game back for you, you can buy me a coffee on [Ko-fi](ht
 
 ## Credits
 
-- **JDReach**: this fix. Sister project: [Blood2-JDFpsFix](https://github.com/JDReachDev/Blood2-JDFpsFix).
+- **JDReach**: this fix. Sister project: [Blood2-JDFix](https://github.com/JDReachDev/Blood2-JDFix).
 - [dgVoodoo2](http://dege.freeweb.hu/) by Dege: not included, downloaded from its official release.
 - Shogo: Mobile Armor Division © Monolith Productions. This is an unofficial fan patch, not affiliated with the rights holders. It contains no game files: you need your own copy of the game.
 

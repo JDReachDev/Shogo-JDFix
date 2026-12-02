@@ -5,6 +5,7 @@ before writing, so a different build of the game is refused instead of corrupted
 """
 import json, os, struct, sys
 import pefile
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from keystone import Ks, KS_ARCH_X86, KS_MODE_32
 
 ks = Ks(KS_ARCH_X86, KS_MODE_32)
@@ -356,6 +357,143 @@ i = raw.find(b"dslite.dll\0")
 assert i > 0 and raw.count(b"dslite.dll\0") == 1
 patches.append(dict(file=fn, offset=i, va=None, orig=b"dslite.dll".hex(), new=b"dsound.dll".hex(),
                     desc="music driver: dslite.dll -> dsound.dll"))
+
+# ---------------------------------------------------------------------------------------------
+# OBJECT.LTO (inside SHOGO.REZ): enemy aim.
+# BaseAI::UpdateTargetPos copies the target's exact position into m_vTargetPos on every AI update
+# (m_fTargetCalcDelta = 0.001 s), and the AI fires hitscan weapons straight at it: on Normal the
+# enemies track you perfectly while you strafe ("aimbot"). The fix makes them aim where you were a
+# moment ago: after GetObjectPos, m_vTargetPos -= target velocity * tau, with tau depending on the
+# difficulty (Easy 0.3 s, Normal 0.2 s, Hard 0.1 s, Very Hard 0 = original). If you stand still they
+# still hit you; if you keep moving, most shots land behind you. The code lives in the unused tail
+# of .text and is position independent. Patched in place inside SHOGO.REZ: no 250 MB backup, the
+# uninstaller writes the original bytes back.
+# ---------------------------------------------------------------------------------------------
+import aimcave
+REZ = "SHOGO.REZ"
+rez_pos, lto_size = aimcave.rez_find(os.path.join(GAME, REZ), "OBJECT.LTO")
+with open(os.path.join(GAME, REZ), "rb") as f:
+    f.seek(rez_pos); lto = f.read(lto_size)
+lpe = pefile.PE(data=lto)
+ltext = lpe.sections[0]
+assert ltext.Name.startswith(b".text") and ltext.Misc_VirtualSize == 0x7A772 and ltext.SizeOfRawData == 0x7A800
+
+
+def lto_patch(va_or_off, new, desc, is_va=True, tune=None):
+    off = va2off(lpe, va_or_off) if is_va else va_or_off
+    patches.append(dict(file=REZ, offset=rez_pos + off, va=hex(va_or_off) if is_va else None,
+                        orig=lto[off:off + len(new)].hex(), new=new.hex(), inplace=True, desc=desc,
+                        **({"tune": tune} if tune else {})))
+
+
+HOOK = 0x1000EBAF   # UpdateTargetPos: call [esi+0x1d0] (GetObjectPos(m_hTarget, &m_vTargetPos))
+assert lto[va2off(lpe, 0x1000EB70):va2off(lpe, 0x1000EB70) + 7] == bytes.fromhex("568b3550770d10"), "UpdateTargetPos"
+assert lto[va2off(lpe, HOOK):va2off(lpe, HOOK) + 6] == bytes.fromhex("ff96d0010000")
+assert lto[va2off(lpe, 0x1000FE80):va2off(lpe, 0x1000FE80) + 6] == bytes.fromhex("8b15bcb20d10"), "difficulty global"
+CAVE = 0x10000000 + ltext.VirtualAddress + ((ltext.Misc_VirtualSize + 3) & ~3)
+LIMIT = 0x10000000 + ltext.VirtualAddress + ltext.SizeOfRawData
+SH_AIM = aimcave.PIC_PROLOGUE + """
+    push dword ptr [esp+0x10]
+    push dword ptr [esp+0x10]
+    call dword ptr [esi+0x1d0]
+    add esp, 8
+    mov edi, dword ptr [esp+0x10]
+    mov eax, dword ptr [esp+0x0c]
+    sub esp, 12
+    push esp
+    push eax
+    mov ecx, esi
+    mov eax, dword ptr [esi]
+    call dword ptr [eax+0x100]
+    mov eax, dword ptr [ebx+{shell}]
+    test eax, eax
+    je done
+    mov eax, dword ptr [eax+0x1cc8]
+    cmp eax, 3
+    ja done
+    fld dword ptr [ebx+eax*4+{tau}]
+    mov ecx, 3
+lp:
+    fld dword ptr [esp+ecx*4-4]
+    fmul st(0), st(1)
+    fsubr dword ptr [edi+ecx*4-4]
+    fstp dword ptr [edi+ecx*4-4]
+    loop lp
+    fstp st(0)
+done:
+    add esp, 12
+    pop edi
+    pop ebx
+    ret
+"""
+# esi = pServerDE (ServerDE vtable: +0x100 GetVelocity); [0x100db2bc] = server shell, +0x1cc8 = difficulty
+cave, at = aimcave.layout(CAVE, [("aim", SH_AIM)], [("tau", struct.pack("<4f", 0.15, 0.1, 0.05, 0.0)),
+                                                   ("react_t", struct.pack("<4f", 0.5, 0.4, 0.25, 0.0)),
+                                                   ("window", struct.pack("<f", 1.5))], LIMIT,
+                          {"shell": 0x100DB2BC})
+lto_patch(HOOK, asm(f"call {CAVE:#x}", HOOK) + b"\x90", "enemy aim: target position goes through the aim fix")
+# The tables are separate entries marked "tune": the installer fills them from ShogoFix_Aim.ini.
+ncode = at["tau"] - CAVE
+assert cave[ncode:] == struct.pack("<4f", 0.15, 0.1, 0.05, 0.0) + struct.pack("<4f", 0.5, 0.4, 0.25, 0.0) + struct.pack("<f", 1.5)
+lto_patch(CAVE, cave[:ncode], "enemy aim: aim behind a moving target (code cave at end of .text)")
+lto_patch(at["tau"], cave[ncode:ncode + 16], "enemy aim settings: Lag per difficulty", tune="lag")
+lto_patch(at["react_t"], cave[ncode + 16:ncode + 32], "enemy aim settings: Reaction per difficulty", tune="react")
+lto_patch(at["window"], cave[ncode + 32:], "enemy aim: keep-rhythm window")
+lto_patch(ltext.get_file_offset() + 8, struct.pack("<I", ltext.SizeOfRawData),
+          ".text VirtualSize covers the aim cave", is_va=False)
+
+# Reaction time. BaseAI::ShootTarget starts a burst as soon as m_fCurTime > m_fFireStartTime (the end
+# of the last rest), so an enemy that has not shot for a while opens fire the very moment it sees you
+# round a corner. Now, when the last rest ended more than WINDOW seconds ago, the burst is postponed:
+# m_fFireStartTime = now + react[difficulty] (Easy 0.5, Normal 0.4, Hard 0.25, Very Hard 0 = original)
+# and ShootTarget returns as if it had started one. Enemies that keep shooting keep their rhythm.
+# .text has no room left, so the code goes into the tail of .rdata (made executable); it finds its
+# data from its return address, which moves together with the DLL if it is relocated.
+REACT_HOOK = 0x1000BDA2   # ShootTarget, "just got done resting": mov eax,[edi+0x4c]; mov ecx,[edi+0x48]
+REACT_RET_TRUE = 0x1000BDF9   # mov al,1; fstp [esi+0x3fc] (m_fFireStartTime); pop edi; pop esi; ...
+def lto_bytes(va, n):
+    o = va2off(lpe, va)
+    return lto[o:o + n]
+
+
+assert lto_bytes(0x1000BD8F, 12) == bytes.fromhex("d9863c050000d89efc030000"), "ShootTarget: fld m_fCurTime; fcomp m_fFireStartTime"
+assert lto_bytes(REACT_HOOK, 6) == bytes.fromhex("8b474c8b4f48")
+assert lto_bytes(REACT_RET_TRUE, 8) == bytes.fromhex("b001d99efc030000")
+lrdata = lpe.sections[1]
+assert lrdata.Name.startswith(b".rdata") and lrdata.Misc_VirtualSize == 0x197AA and lrdata.SizeOfRawData == 0x19800
+RCAVE = 0x10000000 + lrdata.VirtualAddress + ((lrdata.Misc_VirtualSize + 1) & ~1)
+RLIMIT = 0x10000000 + lrdata.VirtualAddress + lrdata.SizeOfRawData
+R = REACT_HOOK + 5   # return address: edx = R at run time
+SH_REACT = f"""
+    mov edx, dword ptr [esp]
+    fld dword ptr [esi+0x53c]
+    fsub dword ptr [esi+0x3fc]
+    fcomp dword ptr [edx+{(at['window'] - R) & 0xFFFFFFFF:#x}]
+    fnstsw ax
+    test ah, 1
+    jne normal
+    mov eax, dword ptr [edx+{(0x100DB2BC - R) & 0xFFFFFFFF:#x}]
+    test eax, eax
+    je normal
+    mov eax, dword ptr [eax+0x1cc8]
+    cmp eax, 3
+    ja normal
+    fld dword ptr [edx+eax*4+{(at['react_t'] - R) & 0xFFFFFFFF:#x}]
+    fadd dword ptr [esi+0x53c]
+    add dword ptr [esp], {REACT_RET_TRUE - R:#x}
+    ret
+normal:
+    mov eax, dword ptr [edi+0x4c]
+    mov ecx, dword ptr [edi+0x48]
+    ret
+"""
+rcode = asm(SH_REACT, RCAVE)
+assert RCAVE + len(rcode) <= RLIMIT, f"react code {len(rcode)} bytes, room {RLIMIT - RCAVE}"
+lto_patch(REACT_HOOK, asm(f"call {RCAVE:#x}", REACT_HOOK) + b"\x90", "enemy aim: reaction time before the first burst")
+lto_patch(RCAVE, rcode, "enemy aim: reaction time code (tail of .rdata)")
+rh = lrdata.get_file_offset()
+lto_patch(rh + 8, struct.pack("<I", lrdata.SizeOfRawData), ".rdata VirtualSize covers the reaction code", is_va=False)
+lto_patch(rh + 36, struct.pack("<I", lrdata.Characteristics | 0x20000020), ".rdata executable (reaction code)", is_va=False)
 
 os.makedirs(os.path.dirname(OUT), exist_ok=True)
 json.dump(patches, open(OUT, "w"), indent=1)

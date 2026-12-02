@@ -23,6 +23,29 @@ if (-not (Test-GameDir $GameDir)) {
 }
 
 $bk = Join-Path $GameDir "ShogoFix_Backup"
+# patches written in place into the big .REZ archives: put the original bytes back
+$ip = Join-Path $bk "inplace_patches.json"
+if (Test-Path $ip) {
+    function HexToBytes($h) { $b = New-Object byte[] ($h.Length / 2); for ($i = 0; $i -lt $b.Length; $i++) { $b[$i] = [Convert]::ToByte($h.Substring($i * 2, 2), 16) }; return , $b }
+    $restored = @{}
+    $ipList = Get-Content $ip -Raw | ConvertFrom-Json
+    # the aim tables ("tune") last, and only in files whose fix code was put back
+    foreach ($p in @($ipList | Sort-Object { [bool]$_.tune })) {
+        $path = Join-Path $GameDir $p.file
+        if (-not (Test-Path $path)) { continue }
+        $orig = HexToBytes $p.orig; $new = HexToBytes $p.new
+        $fs = [IO.File]::Open($path, "Open", "ReadWrite")
+        try {
+            $cur = New-Object byte[] $new.Length; $fs.Position = [long]$p.offset; [void]$fs.Read($cur, 0, $cur.Length)
+            if (([Convert]::ToBase64String($cur) -eq [Convert]::ToBase64String($new)) -or ($p.tune -and $restored[$p.file])) {
+                $fs.Position = [long]$p.offset; $fs.Write($orig, 0, $orig.Length); $restored[$p.file] = 1
+            }
+        } finally { $fs.Dispose() }
+    }
+    foreach ($f in $restored.Keys) { Say "Restored: $f" Green }
+}
+$ai = Join-Path $GameDir "ShogoFix_Aim.ini"
+if (Test-Path $ai) { Remove-Item $ai -Force; Say "Removed: ShogoFix_Aim.ini" Green }
 foreach ($l in Get-Content (Join-Path $bk "manifest.txt")) {
     $f, $state = $l.Split("|")
     $dst = Join-Path $GameDir $f

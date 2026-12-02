@@ -2,12 +2,13 @@
     [string]$GameDir = "",
     [int]$Fps = -1,          # -1 = ask, 0 = no limit, >0 = limit
     [int]$VSync = -1,        # -1 = ask/auto, 0 = off, 1 = on
+    [switch]$AimOnly,        # only edit and apply the enemy aim settings
     [switch]$Silent
 )
 
 $ErrorActionPreference = "Stop"
 $Here = Split-Path -Parent $MyInvocation.MyCommand.Path
-$FixName = "Shogo-JDFpsFix"
+$FixName = "Shogo-JDFix"
 $BackupDirName = "ShogoFix_Backup"
 
 function Say($msg, $color = "Gray") { Write-Host $msg -ForegroundColor $color }
@@ -128,10 +129,120 @@ try { $t = Join-Path $GameDir "__shogofix_test.tmp"; [IO.File]::WriteAllText($t,
 $patches = Get-Content (Join-Path $Here "patches.json") -Raw | ConvertFrom-Json
 function HexToBytes($h) { $b = New-Object byte[] ($h.Length / 2); for ($i = 0; $i -lt $b.Length; $i++) { $b[$i] = [Convert]::ToByte($h.Substring($i * 2, 2), 16) }; return , $b }
 function BytesEqual($data, $off, $bytes) { for ($i = 0; $i -lt $bytes.Length; $i++) { if ($data[$off + $i] -ne $bytes[$i]) { return $false } }; return $true }
+function Read-Range($path, $off, $len) { $fs = [IO.File]::OpenRead($path); try { $b = New-Object byte[] $len; $fs.Position = $off; [void]$fs.Read($b, 0, $len); return , $b } finally { $fs.Dispose() } }
+
+# ---- enemy aim settings (ShogoFix_Aim.ini) -------------------------------------------------------------
+# The aim fix reads its two tables (Lag and Reaction, 4 difficulties each) from the patched game
+# files; patches.json marks them with "tune". Their values come from ShogoFix_Aim.ini in the game folder:
+# Install.bat creates it with the defaults, "Aim Settings.bat" edits it and writes the tables again.
+$AimIni = Join-Path $GameDir "ShogoFix_Aim.ini"
+$AimDiffs = @("Easy", "Normal", "Hard", "VeryHard")
+function Get-AimSettings {
+    $set = @{}
+    foreach ($p in $patches) {
+        if (-not $p.tune -or $set.ContainsKey($p.tune)) { continue }
+        $b = HexToBytes $p.new
+        $set[$p.tune] = @(0..3 | ForEach-Object { [double][BitConverter]::ToSingle($b, $_ * 4) })
+    }
+    if (Test-Path $AimIni) {
+        $sec = ""
+        foreach ($l in Get-Content $AimIni) {
+            if ($l -match '^\s*\[(.+?)\]') { $sec = $Matches[1].Trim(); continue }
+            if ($l -match '^\s*(Lag|Reaction)\s*=\s*([0-9]*[.,]?[0-9]+)') {
+                $i = -1; for ($j = 0; $j -lt $AimDiffs.Count; $j++) { if ($AimDiffs[$j] -eq $sec) { $i = $j } }
+                if ($i -lt 0) { continue }
+                $v = [double]::Parse($Matches[2].Replace(",", "."), [Globalization.CultureInfo]::InvariantCulture)
+                $k = $(if ($Matches[1] -eq "Lag") { "lag" } else { "react" })
+                $set[$k][$i] = [Math]::Min(3.0, [Math]::Max(0.0, $v))
+            }
+        }
+    }
+    return $set
+}
+function Write-AimIni($set) {
+    $inv = [Globalization.CultureInfo]::InvariantCulture
+    $out = @(
+        "; $FixName - enemy aim settings, in seconds, for each difficulty.",
+        ";   Lag      = enemies aim where you were this many seconds ago. It only matters while you",
+        ";              move: higher = more of their shots land behind you. 0 = original game.",
+        ";   Reaction = pause before an enemy's first shot after it spots you, e.g. when you step out",
+        ";              from a corner. 0 = original game (instant). Enemies that are already",
+        ";              shooting keep their normal rhythm.",
+        "; Values from 0 to 3. To apply changes: close the game and run ""Aim Settings.bat"".")
+    for ($i = 0; $i -lt $AimDiffs.Count; $i++) {
+        $out += ""
+        $out += "[" + $AimDiffs[$i] + "]"
+        $out += "Lag      = " + $set["lag"][$i].ToString("0.00", $inv)
+        $out += "Reaction = " + $set["react"][$i].ToString("0.00", $inv)
+    }
+    Set-Content $AimIni $out -Encoding ASCII
+}
+function Get-AimBytes($set, $kind) {
+    $b = New-Object byte[] 16
+    for ($i = 0; $i -lt 4; $i++) { [Array]::Copy([BitConverter]::GetBytes([single]$set[$kind][$i]), 0, $b, $i * 4, 4) }
+    return , $b
+}
+function Show-AimSettings($set) {
+    for ($i = 0; $i -lt $AimDiffs.Count; $i++) {
+        Say ("  {0,-9} Lag {1:0.00} s   Reaction {2:0.00} s" -f $AimDiffs[$i], $set["lag"][$i], $set["react"][$i]) DarkGray
+    }
+}
+
+if ($AimOnly) {
+    # "Aim Settings.bat": edit ShogoFix_Aim.ini, then write the two tables into the patched game files
+    $ready = $false
+    foreach ($p in $patches) {
+        if (-not $p.inplace -or $p.tune) { continue }
+        $path = Join-Path $GameDir $p.file
+        if (-not (Test-Path $path)) { if ($p.optional) { continue }; $ready = $false; break }
+        $new = HexToBytes $p.new
+        if (-not (BytesEqual (Read-Range $path ([long]$p.offset) $new.Length) 0 $new)) { $ready = $false; break }
+        $ready = $true
+    }
+    if (-not $ready) { Fail "This version of the fix is not installed yet: run Install.bat first." }
+    if (-not (Test-Path $AimIni)) { Write-AimIni (Get-AimSettings) }
+    if (-not $Silent) {
+        Say "Notepad opens ShogoFix_Aim.ini: change the values, save and close Notepad to apply them." White
+        Start-Process notepad.exe -ArgumentList ('"' + $AimIni + '"') -Wait
+    }
+    $set = Get-AimSettings
+    foreach ($p in $patches) {
+        if (-not $p.tune) { continue }
+        $path = Join-Path $GameDir $p.file
+        if (-not (Test-Path $path)) { continue }
+        $b = Get-AimBytes $set $p.tune
+        $fs = [IO.File]::Open($path, "Open", "ReadWrite")
+        try { $fs.Position = [long]$p.offset; $fs.Write($b, 0, $b.Length) } finally { $fs.Dispose() }
+    }
+    Say "Aim settings applied:" Green
+    Show-AimSettings $set
+    if (-not $Silent) { Read-Host "Press ENTER to close" | Out-Null }
+    exit 0
+}
+$aimSet = Get-AimSettings
 
 $fileData = @{}
 $plan = @()
+$inplace = @()
 foreach ($p in $patches) {
+    if ($p.tune) {
+        # enemy aim tables: always written, with the values from the settings file
+        if (-not (Test-Path (Join-Path $GameDir $p.file))) { continue }
+        $inplace += , @($p.file, [long]$p.offset, (Get-AimBytes $aimSet $p.tune))
+        continue
+    }
+    if ($p.inplace) {
+        # big .REZ archive: patched in place, no full copy. Uninstall.bat writes the original bytes back.
+        $path = Join-Path $GameDir $p.file
+        if (-not (Test-Path $path)) { Fail ("{0} not found. Needs Shogo 2.2 (Steam/GOG). No files were modified." -f $p.file) }
+        $orig = HexToBytes $p.orig; $new = HexToBytes $p.new; $o = [long]$p.offset
+        $cur = Read-Range $path $o $new.Length
+        if (BytesEqual $cur 0 $new) { $state = "already applied" }
+        elseif (BytesEqual $cur 0 $orig) { $state = "to apply"; $inplace += , @($p.file, $o, $new) }
+        else { Fail ("{0}: unrecognized version (offset 0x{1:X}). Needs Shogo 2.2 (Steam/GOG). No files were modified." -f $p.file, $o) }
+        Say ("  [{0}] {1}: {2}" -f $state, $p.file, $p.desc) DarkGray
+        continue
+    }
     $path = Join-Path $GameDir $p.file
     if (-not $fileData.ContainsKey($p.file)) {
         # re-install / update: start from the original kept in the backup, so a newer patch set
@@ -234,6 +345,17 @@ foreach ($f in ($plan | ForEach-Object { $_[0] } | Select-Object -Unique)) {
     [IO.File]::WriteAllBytes((Join-Path $GameDir $f), $fileData[$f])
     Say "Patched: $f" Green
 }
+foreach ($x in $inplace) {
+    $fs = [IO.File]::Open((Join-Path $GameDir $x[0]), "Open", "ReadWrite")
+    try { $fs.Position = $x[1]; $fs.Write($x[2], 0, $x[2].Length) } finally { $fs.Dispose() }
+}
+foreach ($f in ($inplace | ForEach-Object { $_[0] } | Select-Object -Unique)) { Say "Patched: $f" Green }
+# remember the in-place patches, so Uninstall.bat can undo them
+$ipPatches = @($patches | Where-Object { $_.inplace })
+if ($ipPatches.Count) { ConvertTo-Json -InputObject $ipPatches -Depth 3 | Set-Content (Join-Path $bk "inplace_patches.json") -Encoding ASCII }
+if (-not (Test-Path $AimIni)) { Write-AimIni $aimSet }
+Say "Enemy aim settings: $AimIni" Green
+Show-AimSettings $aimSet
 
 # ---- dgVoodoo2 install --------------------------------------------------------------------------------
 Copy-Item (Join-Path $dg "DDraw.dll") $GameDir -Force
@@ -282,5 +404,6 @@ if ($VSync -eq 1) { Say "Done! FPS: V-Sync at $($mode.Hz) Hz." Cyan }
 elseif ($Fps -eq 0) { Say "Done! FPS: no limit." Cyan }
 else { Say "Done! FPS: limit $Fps." Cyan }
 Say "Start the game from Steam as usual. To change the FPS limit, run Install.bat again." Cyan
+Say "To make enemies sharper or slower to react, run Aim Settings.bat." Cyan
 Say "To go back to the original game, run Uninstall.bat." DarkGray
 if (-not $Silent) { Read-Host "Press ENTER to close" | Out-Null }

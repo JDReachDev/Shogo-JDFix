@@ -95,5 +95,97 @@
   "orig": "64736c6974652e646c6c",
   "new": "64736f756e642e646c6c",
   "desc": "music driver: dslite.dll -> dsound.dll"
+ },
+ {
+  "file": "SHOGO.REZ",
+  "offset": 801367,
+  "va": "0x1000ebaf",
+  "orig": "ff96d0010000",
+  "new": "e8c0cb060090",
+  "inplace": true,
+  "desc": "enemy aim: target position goes through the aim fix"
+ },
+ {
+  "file": "SHOGO.REZ",
+  "offset": 1246748,
+  "va": "0x1007b774",
+  "orig": "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+  "new": "5357e8000000005bff742410ff742410ff96d001000083c4088b7c24108b44240c83ec0c545089f18b06ff90000100008b8341fb050085c074268b80c81c000083f803771bd9448361b903000000d9448cfcd8c9d86c8ffcd95c8ffce2f0ddd883c40c5f5bc39090",
+  "inplace": true,
+  "desc": "enemy aim: aim behind a moving target (code cave at end of .text)"
+ },
+ {
+  "file": "SHOGO.REZ",
+  "offset": 1246852,
+  "va": "0x1007b7dc",
+  "orig": "00000000000000000000000000000000",
+  "new": "9a99193ecdcccc3dcdcc4c3d00000000",
+  "inplace": true,
+  "desc": "enemy aim settings: Lag per difficulty",
+  "tune": "lag"
+ },
+ {
+  "file": "SHOGO.REZ",
+  "offset": 1246868,
+  "va": "0x1007b7ec",
+  "orig": "00000000000000000000000000000000",
+  "new": "0000003fcdcccc3e0000803e00000000",
+  "inplace": true,
+  "desc": "enemy aim settings: Reaction per difficulty",
+  "tune": "react"
+ },
+ {
+  "file": "SHOGO.REZ",
+  "offset": 1246884,
+  "va": "0x1007b7fc",
+  "orig": "00000000",
+  "new": "0000c03f",
+  "inplace": true,
+  "desc": "enemy aim: keep-rhythm window"
+ },
+ {
+  "file": "SHOGO.REZ",
+  "offset": 744544,
+  "va": null,
+  "orig": "72a70700",
+  "new": "00a80700",
+  "inplace": true,
+  "desc": ".text VirtualSize covers the aim cave"
+ },
+ {
+  "file": "SHOGO.REZ",
+  "offset": 789578,
+  "va": "0x1000bda2",
+  "orig": "8b474c8b4f48",
+  "new": "e8039a080090",
+  "inplace": true,
+  "desc": "enemy aim: reaction time before the first burst"
+ },
+ {
+  "file": "SHOGO.REZ",
+  "offset": 1351250,
+  "va": "0x100957aa",
+  "orig": "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+  "new": "8b1424d9863c050000d8a6fc030000d89a55fa0600dfe0f6c40175278b8215f50c0085c0741d8b80c81c000083f8037712d9848245fa0600d8863c05000083042452c38b474c8b4f48c3",
+  "inplace": true,
+  "desc": "enemy aim: reaction time code (tail of .rdata)"
+ },
+ {
+  "file": "SHOGO.REZ",
+  "offset": 744584,
+  "va": null,
+  "orig": "aa970100",
+  "new": "00980100",
+  "inplace": true,
+  "desc": ".rdata VirtualSize covers the reaction code"
+ },
+ {
+  "file": "SHOGO.REZ",
+  "offset": 744612,
+  "va": null,
+  "orig": "40000040",
+  "new": "60000060",
+  "inplace": true,
+  "desc": ".rdata executable (reaction code)"
  }
 ]

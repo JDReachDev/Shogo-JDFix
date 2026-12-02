@@ -1,3 +1,3 @@
 @echo off
-title Shogo-JDFpsFix - Install
+title Shogo-JDFix - Install
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0files\install.ps1" %*

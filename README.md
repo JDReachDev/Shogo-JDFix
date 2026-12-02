@@ -1,9 +1,9 @@
 # Shogo-JDFpsFix
 
+[![Support me on Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/JDReach)
+
 **Shogo: Mobile Armor Division (1998) on Windows 11, playing like a modern game.**
 Unlocked FPS with the game logic still running in real time, raw mouse input with no lag, correct Hor+ widescreen, and working music. One double-click installs it on the Steam/GOG version.
-
-*Italiano più sotto.*
 
 ---
 
@@ -58,45 +58,13 @@ pip install pefile keystone-engine
 python tools/build_patches.py "C:\path\to\original\Shogo"
 ```
 
+## Support
+
+If this fix brought the game back for you, you can buy me a coffee on [Ko-fi](https://ko-fi.com/JDReach).
+
 ## Credits
 
 - **JDReach**: this fix. Sister project: [Blood2-JDFpsFix](https://github.com/JDReachDev/Blood2-JDFpsFix).
 - [dgVoodoo2](http://dege.freeweb.hu/) by Dege: not included, downloaded from its official release.
 - Shogo: Mobile Armor Division © Monolith Productions. This is an unofficial fan patch, not affiliated with the rights holders. It contains no game files: you need your own copy of the game.
 
----
-
-# Italiano
-
-**Shogo: Mobile Armor Division (1998) su Windows 11, giocabile come un gioco moderno.**
-FPS sbloccati con la logica di gioco sempre in tempo reale, mouse raw senza ritardo, widescreen Hor+ corretto e musica funzionante. Si installa con un doppio clic sulla versione Steam/GOG.
-
-## Cosa corregge
-
-- **FPS sbloccati senza accelerare il gioco.** Nel gioco originale, sopra i 100 FPS IA, script, cutscene e dialoghi vanno più veloci del tempo reale. Con la patch la logica resta sempre a velocità corretta.
-- **dgVoodoo2** (DirectX 6 → DirectX 11): schermo intero stabile, niente crash. Viene scaricato dalla pagina ufficiale del suo autore e verificato.
-- **Mouse raw**: i conteggi arrivano diretti a ogni frame, senza la ricostruzione seghettata del motore. Il buffer di input è più grande, quindi i mouse a 1000 Hz e oltre non perdono movimenti. Il movimento è distribuito uniformemente sui frame, quindi niente scatti "lento lento poi veloce".
-- **Widescreen Hor+**: stessa visuale verticale del 4:3, più campo ai lati, proporzioni corrette.
-- **Musica** di nuovo funzionante.
-- **Limite FPS consigliato** calcolato in automatico: 3 FPS sotto la frequenza del monitor (es. 97 su 100 Hz). Il mouse resta reattivo come nei giochi moderni, ideale con G-Sync/FreeSync.
-
-## Installazione
-
-1. Installa Shogo da Steam o GOG (versione 2.2) e chiudilo.
-2. Scarica questa repo (**Code → Download ZIP**, oppure lo zip in *Releases*) ed estraila dove vuoi.
-3. Doppio clic su **`Installa.bat`**, poi INVIO per il limite FPS consigliato.
-
-L'installer fa tutto da solo:
-- trova il gioco;
-- controlla che i file siano quelli originali;
-- ne fa una copia in `ShogoFix_Backup`;
-- scarica e verifica dgVoodoo2;
-- applica le patch e imposta risoluzione, FPS e mouse.
-
-Serve internet la prima volta.
-
-## Disinstallazione
-
-Doppio clic su **`Disinstalla.bat`**: tornano i file originali e dgVoodoo2 viene rimosso.
-
-Altri dettagli nel file [LEGGIMI.txt](LEGGIMI.txt).

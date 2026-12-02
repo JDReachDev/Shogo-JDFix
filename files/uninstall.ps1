@@ -3,7 +3,7 @@ $ErrorActionPreference = "Stop"
 $Here = Split-Path -Parent $MyInvocation.MyCommand.Path
 
 function Say($m, $c = "Gray") { Write-Host $m -ForegroundColor $c }
-function Fail($m) { Say "ERRORE: $m" Red; if (-not $Silent) { Read-Host "Premi INVIO per chiudere" | Out-Null }; exit 1 }
+function Fail($m) { Say "ERROR: $m" Red; if (-not $Silent) { Read-Host "Press ENTER to close" | Out-Null }; exit 1 }
 function Test-GameDir($d) { return ($d -and (Test-Path (Join-Path $d "Client.exe")) -and (Test-Path (Join-Path $d "ShogoFix_Backup\manifest.txt"))) }
 
 if (-not (Test-GameDir $GameDir)) {
@@ -14,21 +14,21 @@ if (-not (Test-GameDir $GameDir)) {
     foreach ($c in $cands) { if (Test-GameDir $c) { $GameDir = $c; break } }
 }
 if (-not (Test-GameDir $GameDir)) {
-    if ($Silent) { Fail "Installazione della patch non trovata." }
+    if ($Silent) { Fail "Fix installation not found." }
     Add-Type -AssemblyName System.Windows.Forms
     $dlg = New-Object System.Windows.Forms.FolderBrowserDialog
-    $dlg.Description = "Seleziona la cartella di Shogo"
+    $dlg.Description = "Select the Shogo folder"
     if ($dlg.ShowDialog() -eq "OK") { $GameDir = $dlg.SelectedPath }
-    if (-not (Test-GameDir $GameDir)) { Fail "In questa cartella la patch non risulta installata." }
+    if (-not (Test-GameDir $GameDir)) { Fail "The fix is not installed in this folder." }
 }
 
 $bk = Join-Path $GameDir "ShogoFix_Backup"
 foreach ($l in Get-Content (Join-Path $bk "manifest.txt")) {
     $f, $state = $l.Split("|")
     $dst = Join-Path $GameDir $f
-    if ($state -eq "existed") { Copy-Item (Join-Path $bk $f) $dst -Force; Say "Ripristinato: $f" Green }
-    elseif (Test-Path $dst) { Remove-Item $dst -Force; Say "Rimosso: $f" Green }
+    if ($state -eq "existed") { Copy-Item (Join-Path $bk $f) $dst -Force; Say "Restored: $f" Green }
+    elseif (Test-Path $dst) { Remove-Item $dst -Force; Say "Removed: $f" Green }
 }
 Remove-Item $bk -Recurse -Force
-Say "Gioco riportato allo stato originale." Cyan
-if (-not $Silent) { Read-Host "Premi INVIO per chiudere" | Out-Null }
+Say "The game is back to its original state." Cyan
+if (-not $Silent) { Read-Host "Press ENTER to close" | Out-Null }

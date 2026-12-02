@@ -24,31 +24,31 @@ Unlocked FPS with the game logic still running in real time, raw mouse input wit
 
 1. Install Shogo from Steam or GOG (version 2.2) and close it.
 2. Download this repository: **Code → Download ZIP** (or the zip in *Releases*) and extract it anywhere.
-3. Double-click **`Installa.bat`** and press Enter to accept the recommended FPS cap.
+3. Double-click **`Install.bat`** and press Enter to accept the recommended FPS cap.
 
 That's it: start the game from Steam as usual.
 
 The installer finds the game on its own (Steam libraries, GOG, registry), checks that every byte it changes is the original one (a different version is refused, nothing is modified), backs up the original files in `ShogoFix_Backup`, downloads dgVoodoo2 2.87.6 from [the official GitHub release](https://github.com/dege-diosg/dgVoodoo2/releases) and verifies its SHA-256, then applies the patches and sets resolution, FPS cap and mouse.
-An internet connection is needed the first time (for dgVoodoo2). If the game folder is in `Program Files`, run `Installa.bat` as administrator.
+An internet connection is needed the first time (for dgVoodoo2). If the game folder is in `Program Files`, run `Install.bat` as administrator.
 
 Command line (optional):
 ```
-Installa.bat -Silent                      fully automatic, recommended cap
-Installa.bat -Fps 240 -VSync 0 -Silent
-Installa.bat -Fps 0                       no FPS limit
-Installa.bat -GameDir "D:\Games\Shogo"
+Install.bat -Silent                      fully automatic, recommended cap
+Install.bat -Fps 240 -VSync 0 -Silent
+Install.bat -Fps 0                       no FPS limit
+Install.bat -GameDir "D:\Games\Shogo"
 ```
 
 ## Uninstall
 
-Double-click **`Disinstalla.bat`**: the original files come back and dgVoodoo2 is removed.
+Double-click **`Uninstall.bat`**: the original files come back and dgVoodoo2 is removed.
 
 ## Notes
 
 - **G-Sync / FreeSync monitor:** keep the cap a few FPS below the refresh rate (the default). Above it the driver's V-Sync queues frames and the mouse reaches the screen ~40 ms late instead of ~10-15 ms.
 - Don't force antialiasing or anisotropic filtering in `dgVoodooCpl.exe`: with LithTech they break the menus.
 - Mouse sensitivity is set to the lowest menu value (`scale 0.00125`), which with raw counts feels like a modern game. Re-running the installer sets it again.
-- To change the FPS cap later, run `Installa.bat` again or edit `FPSLimit` in `dgVoodoo.conf`.
+- To change the FPS cap later, run `Install.bat` again or edit `FPSLimit` in `dgVoodoo.conf`.
 
 ## How it works / rebuilding the patches
 

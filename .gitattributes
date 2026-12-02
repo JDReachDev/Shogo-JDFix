@@ -1,0 +1,2 @@
+# keep CRLF/BOM exactly as written (PowerShell 5.1 and cmd need them)
+* -text

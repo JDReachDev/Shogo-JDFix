@@ -46,10 +46,34 @@ if (Test-Path $ip) {
 }
 $ai = Join-Path $GameDir "ShogoFix_Aim.ini"
 if (Test-Path $ai) { Remove-Item $ai -Force; Say "Removed: ShogoFix_Aim.ini" Green }
+function Restore-Autoexec($cur, $orig) {
+    # Put back only the settings the installer changed. Everything else in autoexec.cfg (key bindings,
+    # options changed in the game menus) is kept as it is now.
+    $o = @(Get-Content $orig); $c = @(Get-Content $cur)
+    foreach ($k in "MaxFPS", "screenwidth", "screenheight", "RenderDll", "InputRate", "MouseSensitivity") {
+        $pat = '^\s*"' + $k + '"\s'
+        $ol = @($o | Where-Object { $_ -match $pat }) | Select-Object -First 1
+        if ($ol) {
+            $hit = $false
+            $c = @($c | ForEach-Object { if ($_ -match $pat) { if (-not $hit) { $hit = $true; $ol } } else { $_ } })
+            if (-not $hit) { $c += $ol }
+        } else { $c = @($c | Where-Object { $_ -notmatch $pat }) }
+    }
+    $c = @($c | ForEach-Object {
+        if ($_ -match '^scale "##mouse" "([^"]+)"') {
+            $axis = $Matches[1]; $ol = @($o | Where-Object { $_.StartsWith('scale "##mouse" "' + $axis + '"') }) | Select-Object -First 1
+            if ($ol) { $ol } else { $_ }
+        } else { $_ }
+    })
+    Set-Content $cur $c -Encoding ASCII
+}
 foreach ($l in Get-Content (Join-Path $bk "manifest.txt")) {
     $f, $state = $l.Split("|")
     $dst = Join-Path $GameDir $f
-    if ($state -eq "existed") { Copy-Item (Join-Path $bk $f) $dst -Force; Say "Restored: $f" Green }
+    if ($f -eq "autoexec.cfg" -and $state -eq "existed" -and (Test-Path $dst)) {
+        Restore-Autoexec $dst (Join-Path $bk $f); Say "Restored: autoexec.cfg settings (your key bindings are kept)" Green
+    }
+    elseif ($state -eq "existed") { Copy-Item (Join-Path $bk $f) $dst -Force; Say "Restored: $f" Green }
     elseif (Test-Path $dst) { Remove-Item $dst -Force; Say "Removed: $f" Green }
 }
 Remove-Item $bk -Recurse -Force
